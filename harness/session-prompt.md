@@ -1,46 +1,26 @@
-# Harness Runtime session prompt
+# Harness Runtime session prompts
 
 ## Before you start
 1. In the Control Panel open **Harness Runtime**, then **Create Environment**.
-2. Under **Template Capabilities** select **App Builder**. You cannot add it later.
+2. Under **Template Capabilities** select **App Builder**. It cannot be added later, and only in the Control Panel.
 3. Under **CLI Authentication** select **Allow GitHub access** and pick or connect your GitHub account.
-4. Optional: add `ask` rules to the environment's permission policy for repo creation, pushes and app creation, so approval is enforced and not just requested.
+4. Optional but recommended: add `ask` rules to the environment's permission policy for repository creation, pushes and app creation. The skills only *ask* the agent to wait for approval; `ask` rules enforce it.
 5. Create the environment and start a session.
 
-## Option A: extend this repo (recommended)
+## Option A: deploy this repo to App Platform
 
 ```text
-Clone https://github.com/<your-user>/subscription-agent-hub into the workspace.
-Run pytest and scripts/simulate_events.py to confirm the baseline works.
-Then add workflow 2, retention and win-back, as app/workflows/retention.py:
-- Trigger: subscription.cancel_requested.
-- Find the user's favorite features from usage, classify the cancel reason
-  (price, missing feature, low usage, competitor, support), pick an offer
-  (discount, pause, downgrade, feature help).
-- If the user still cancels, enroll them in win-back. After 3 failed campaigns
-  mark them unable_to_convert.
-- Any discount is capped and marked requires_approval. Never execute money actions.
-- Register it in app/router.py, add tests, update README status table and docs.
-Show me pytest output, then follow your app-platform-deploy and app-platform-github
-skills: propose the plan and wait for my approval before pushing or updating the app.
+Clone https://github.com/<your-user>/subscription-agent-hub into the workspace. Create a venv, pip install -r requirements.txt, run pytest and show me the output, then start uvicorn and run scripts/simulate_events.py against it. Do not push or change anything yet.
+Then follow your app-platform-deploy and app-platform-github skills: propose a deployment plan (existing repo, app spec based on .do/app.yaml with deploy_on_push true, smallest instance, nearest region) and wait for my approval in this chat before creating or updating any app. After deploy, open the live URL's /health, then use POST /demo/seed and report the per-workflow summary from /api/summary.
 ```
 
-## Option B: rebuild workflow 1 from scratch
+## Option B: extend the app (add a seventh workflow)
 
 ```text
-Build subscription-agent-hub, scoped to ONE workflow: sign-up and churn prediction.
-FastAPI (Python 3.12), SQLite, pytest. It must run with no credentials (mock mode).
-- POST /events (idempotent on event_id) handling subscription.created and usage.daily.
-- Score 3-month churn risk 0-1 from inactivity, declining usage, low adoption, seat drop
-  and a plan-level prior (seeded cohorts.json). Add to the watchlist above 0.6, remove
-  below 0.4. Return {decision, rationale, actions[]}.
-- GET /watchlist, GET / (HTML dashboard), GET /health.
-- scripts/simulate_events.py posting 30 days of events for ~20 users.
-- README with a mermaid architecture diagram, .do/app.yaml with deploy_on_push: true, MIT license.
-- Router designed so more workflows register without refactoring.
-Run pytest and the simulator and show me the output. Then propose a deployment plan
-(GitHub repo subscription-agent-hub, visibility as I specify, app spec) and wait for my
-approval before creating anything. After deploy, run the simulator against the live URL.
+Clone https://github.com/<your-user>/subscription-agent-hub and read docs/architecture.md and app/workflows/refund_triage.py for the pattern. On a new branch add workflow 7, <describe it>: a handler in app/workflows/, registered in app/router.py, an entry in app/catalog.py (so it gets a UI page), demo events in app/demo.py, tests in tests/, and docs/workflows/07-<name>.md with a mermaid flow. Any action that moves money must use money_action (capped, requires_approval, never executed). Run pytest and show me the output. Do not push until I approve.
 ```
 
-State clearly in the prompt which visibility you want. Repositories the agent creates are private unless you ask for public.
+## Option C: debug a failed deployment
+On the failed deployment's page choose **Debug with agent**. The session reads the logs and app spec and proposes a fix; it only changes the app spec or opens a pull request after you approve.
+
+State clearly in any prompt which repository visibility you want. Repositories the agent creates are private unless you ask for public.

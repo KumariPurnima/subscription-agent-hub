@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Overview</h2>
+<p class="sub">Subscription events are routed to six agent workflows. All actions are recommendations; anything that moves money needs approval.</p>
+
+<div class="row">
+  <button id="seed">Load demo data</button>
+  <span class="note" id="seed-msg">Replays a deterministic 30-day event stream for ~50 synthetic customers. Safe to click twice.</span>
+</div>
+
+<h3>Workflows</h3>
+<div class="grid">
+  {% for w in workflows %}
+  <div class="card">
+    <a class="title" href="/workflows/{{ w.slug }}"><span class="n">{{ w.number }}</span>{{ w.name }}</a>
+    <p>{{ w.summary }}</p>
+    <div class="stat">{{ summary.get(w.key, {}).get('total', 0) }} outcomes
+      {% for d, n in (summary.get(w.key, {}).get('decisions', {})).items() %}{% if loop.index <= 2 %} · {{ d.replace('_', ' ') }} ({{ n }}){% endif %}{% endfor %}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<h3>Churn watchlist (top 10)</h3>
+{% if watchlist %}
+<table>
+  <thead><tr><th>User</th><th>Risk</th><th>Top drivers</th></tr></thead>
+  <tbody>
+  {% for u in watchlist %}
+  <tr><td>{{ u.user_id }}</td><td><span class="badge {{ 'bad' if u.score >= 0.7 else 'warn' }}">{{ '%.2f'|format(u.score) }}</span></td>
+      <td>{% for d in u.drivers %}{{ d.name.replace('_', ' ') }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="empty">No at-risk users yet. Click “Load demo data”.</div>{% endif %}
+
+<h3>Recent decisions</h3>
+{% if recent %}
+<table>
+  <thead><tr><th>Workflow</th><th>User</th><th>Decision</th><th>Rationale</th></tr></thead>
+  <tbody>
+  {% for o in recent %}
+  <tr><td>{{ names.get(o.workflow, o.workflow) }}</td><td>{{ o.user_id }}</td>
+      <td><span class="badge">{{ o.decision.replace('_', ' ') }}</span>{% if o.needs_approval %} <span class="badge warn">needs approval</span>{% endif %}</td>
+      <td>{{ o.rationale }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="empty">Nothing yet.</div>{% endif %}
+
+<script>
+document.getElementById('seed').addEventListener('click', async (e) => {
+  const btn = e.target, msg = document.getElementById('seed-msg');
+  btn.disabled = true; msg.textContent = 'Running events...';
+  try {
+    const r = await fetch('/demo/seed', {method: 'POST'});
+    const j = await r.json();
+    msg.textContent = 'Posted ' + j.posted + ' events (' + j.new + ' new). Reloading...';
+    setTimeout(() => location.reload(), 600);
+  } catch (err) { msg.textContent = 'Failed: ' + err; btn.disabled = false; }
+});
+</script>
+{% endblock %}

@@ -94,6 +94,7 @@ def run(store: Store, event: Event) -> WorkflowResult:
             int(payload.get("logins", 0)),
             int(payload.get("key_actions", 0)),
             int(payload.get("seats", 0)),
+            payload.get("features") if isinstance(payload.get("features"), dict) else {},
         )
 
     account = store.get_account(event.user_id)

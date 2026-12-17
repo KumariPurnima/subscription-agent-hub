@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ wf.number }}. {{ wf.name }} - Subscription Agent Hub{% endblock %}
+{% block content %}
+<h2>{{ wf.number }}. {{ wf.name }}</h2>
+<p class="sub">{{ wf.summary }} <span class="note">Docs: <code>{{ wf.doc }}</code></span></p>
+
+<h3>Fire an event</h3>
+<div class="row">
+  <select id="etype" aria-label="Event type">
+    {% for e in wf.events %}<option value="{{ loop.index0 }}">{{ e.label }} ({{ e.type }})</option>{% endfor %}
+  </select>
+  <input id="uid" value="demo-user-1" aria-label="User id" size="16">
+  <button id="fire">Send event</button>
+</div>
+<textarea id="payload" aria-label="Event payload (JSON)" spellcheck="false"></textarea>
+<div class="note" style="margin:6px 0 12px">Payload is editable JSON. The event gets a fresh id and the current time.</div>
+<pre id="result">Result appears here.</pre>
+
+{% if wf.key == 'churn_risk' %}
+<h3>Churn watchlist</h3>
+{% if watchlist %}
+<table>
+  <thead><tr><th>User</th><th>Risk</th><th>Top drivers</th><th>Updated</th></tr></thead>
+  <tbody>
+  {% for u in watchlist %}
+  <tr><td>{{ u.user_id }}</td><td><span class="badge {{ 'bad' if u.score >= 0.7 else 'warn' }}">{{ '%.2f'|format(u.score) }}</span></td>
+      <td>{% for d in u.drivers %}{{ d.name.replace('_', ' ') }} ({{ '%.2f'|format(d.contribution) }}){% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td>{{ u.updated_at }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="empty">No at-risk users yet. Load demo data from the Overview page.</div>{% endif %}
+{% endif %}
+
+<h3>Recent outcomes <span class="note" id="count"></span></h3>
+<table>
+  <thead><tr><th>User</th><th>Decision</th><th>Score</th><th>Rationale</th><th>Actions</th></tr></thead>
+  <tbody id="rows"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody>
+</table>
+
+<script id="events-data" type="application/json">{{ wf.events | tojson }}</script>
+<script>
+const EVENTS = JSON.parse(document.getElementById('events-data').textContent);
+const KEY = {{ wf.key | tojson }};
+const sel = document.getElementById('etype'), payload = document.getElementById('payload');
+const fill = () => { payload.value = JSON.stringify(EVENTS[sel.value].payload, null, 2); };
+sel.addEventListener('change', fill); fill();
+
+function cell(tr, text, cls) {
+  const td = document.createElement('td');
+  if (cls) { const s = document.createElement('span'); s.className = cls; s.textContent = text; td.appendChild(s); }
+  else td.textContent = text;
+  tr.appendChild(td); return td;
+}
+async function loadOutcomes() {
+  const r = await fetch('/outcomes?limit=25&workflow=' + KEY);
+  const j = await r.json();
+  const body = document.getElementById('rows'); body.replaceChildren();
+  document.getElementById('count').textContent = '(' + j.count + ' shown)';
+  if (!j.outcomes.length) {
+    const tr = document.createElement('tr'); const td = cell(tr, 'No outcomes yet. Send an event above or load demo data.'); td.colSpan = 5; td.className = 'empty'; body.appendChild(tr); return;
+  }
+  for (const o of j.outcomes) {
+    const tr = document.createElement('tr');
+    cell(tr, o.user_id);
+    const d = cell(tr, o.decision.replaceAll('_', ' '), 'badge');
+    if (o.needs_approval) { const b = document.createElement('span'); b.className = 'badge warn'; b.textContent = 'needs approval'; d.append(' '); d.appendChild(b); }
+    cell(tr, o.score == null ? '' : Number(o.score).toFixed(2));
+    cell(tr, o.rationale);
+    cell(tr, o.actions.map(a => a.type).join(', '));
+    body.appendChild(tr);
+  }
+}
+document.getElementById('fire').addEventListener('click', async (e) => {
+  const btn = e.target, out = document.getElementById('result');
+  let body;
+  try { body = JSON.parse(payload.value); } catch (err) { out.textContent = 'Payload is not valid JSON: ' + err.message; return; }
+  const uid = document.getElementById('uid').value.trim();
+  if (!uid) { out.textContent = 'Enter a user id.'; return; }
+  btn.disabled = true;
+  try {
+    const ev = { event_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+                 event_type: EVENTS[sel.value].type, user_id: uid, timestamp: new Date().toISOString(), payload: body };
+    const r = await fetch('/events', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(ev) });
+    out.textContent = JSON.stringify(await r.json(), null, 2);
+    await loadOutcomes();
+  } catch (err) { out.textContent = 'Request failed: ' + err; }
+  btn.disabled = false;
+});
+loadOutcomes();
+</script>
+{% endblock %}

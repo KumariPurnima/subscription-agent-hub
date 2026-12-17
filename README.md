@@ -1,17 +1,21 @@
 # subscription-agent-hub
 
-Event-driven subscription management with agent workflows, built and deployed with **DigitalOcean Harness Runtime** (agent sandboxes) and **App Platform**.
+Event-driven subscription management with six agent workflows and a demo console UI. Built to show **Harness Runtime + App Builder** (build and ship with an agent) and **App Platform** (run the app).
 
-App Platform listens for subscription events (sign-ups, trials, payment failures, cancellations) and routes each one to an agent workflow. Harness Runtime is where the agent builds, deploys and debugs the service, and where the workflow agents are designed to run.
+App Platform hosts one web service that listens for subscription events (sign-ups, trials, payment failures, cancellations, refunds) and routes each one to an agent workflow. Every workflow returns a decision, a rationale and recommended actions. Nothing here moves money: those actions are capped, need approval, and are never executed.
 
-| # | Workflow | Status |
-|---|---|---|
-| 1 | Sign-up and churn prediction | **Built** (this repo) |
-| 2 | Retention and win-back | Designed |
-| 3 | Payment recovery (dunning) | Designed |
-| 4 | Trial to paid | Designed |
-| 5 | Upsell | Designed |
-| 6 | Refund triage | Designed |
+## The six workflows
+
+| # | Workflow | Trigger events | Doc |
+|---|---|---|---|
+| 1 | Sign-up and churn prediction | `subscription.created`, `usage.daily` | [01-churn-risk](docs/workflows/01-churn-risk.md) |
+| 2 | Retention and win-back | `subscription.cancel_requested`, `subscription.cancelled`, `winback.campaign_failed`, `subscription.reactivated` | [02-retention](docs/workflows/02-retention.md) |
+| 3 | Payment recovery | `invoice.payment_failed`, `invoice.payment_succeeded` | [03-payment-recovery](docs/workflows/03-payment-recovery.md) |
+| 4 | Trial to paid | `trial.started`, `trial.checkpoint` | [04-trial-to-paid](docs/workflows/04-trial-to-paid.md) |
+| 5 | Upsell on usage limits | `usage.threshold_crossed` | [05-upsell](docs/workflows/05-upsell.md) |
+| 6 | Refund and dispute triage | `refund.requested`, `dispute.opened` | [06-refund-triage](docs/workflows/06-refund-triage.md) |
+
+All six are built and tested. Each has its own page in the UI and its own doc with trigger, inputs, agent steps, outputs and a flow diagram.
 
 ## Architecture
 
@@ -20,59 +24,89 @@ flowchart TD
     subgraph SRC[Event sources]
         S1[Billing events<br/>sign-up, cancel, payment]
         S2[Product usage<br/>logins, features, limits]
-        S3[Support and CRM<br/>tickets, refunds, NPS]
+        S3[Support and CRM<br/>tickets, refunds, disputes]
     end
-    S1 --> R
-    S2 --> R
-    S3 --> R
-    R[App Platform event router<br/>validate, dedupe, route by event type]
-    subgraph HR[Harness Runtime - agent sandbox]
-        W1[1. Churn risk<br/>BUILT]
-        W2[2. Retention and win-back]
-        W3[3. Payment recovery]
-        W4[4. Trial to paid]
-        W5[5. Upsell]
-        W6[6. Refund triage]
-        T[Shared tools: usage data, billing API, CRM, LLM]
+    S1 --> API
+    S2 --> API
+    S3 --> API
+    subgraph APP[App Platform web service]
+        API[POST /events<br/>validate, dedupe by event_id]
+        API --> RT{Router}
+        subgraph WF[Agent workflows]
+            W1[1. Churn risk]
+            W2[2. Retention and win-back]
+            W3[3. Payment recovery]
+            W4[4. Trial to paid]
+            W5[5. Upsell]
+            W6[6. Refund triage]
+        end
+        RT --> W1 & W2 & W3 & W4 & W5 & W6
+        W1 & W2 & W3 & W4 & W5 & W6 <--> ST[(SQLite state)]
+        W1 & W2 & W3 & W4 & W5 & W6 --> OUT[(Outcomes)]
+        OUT --> UI[Demo console UI]
     end
-    R --> W1 & W2 & W3 & W4 & W5 & W6
-    W1 & W2 & W3 & W4 & W5 & W6 --> O1[Customer comms<br/>email, in-app, offers]
-    W1 & W2 & W3 & W4 & W5 & W6 --> O2[Billing actions<br/>discount, retry, refund]
-    W1 & W2 & W3 & W4 & W5 & W6 --> O3[Dashboards and CRM<br/>watchlist, alerts, tasks]
-    G[Guardrails: human approval for money, idempotent events, audit log]
-    O2 -.-> G
-    classDef built fill:#d1fae5,stroke:#065f46,color:#064e3b;
-    class W1 built;
+    OUT -.-> ACT[Recommended actions:<br/>messages, offers, billing changes, CRM tasks]
+    GUARD[Guardrails: money actions are capped,<br/>need approval, are never executed]
+    ACT -.- GUARD
 ```
 
-## Customer lifecycle
+More detail: [docs/architecture.md](docs/architecture.md).
+
+## Customer flow
 
 ```mermaid
 flowchart TD
     A[Sign-up] --> B[Trial] --> C[Active paid] --> D[Cancelling]
-    A --> W1[Churn risk<br/>runs daily]
-    B --> W4[Trial to paid<br/>day 3, day 7, 2 days before end]
-    C --> W3[On events:<br/>payment recovery, upsell, refund triage]
-    D --> W2[Retention<br/>offer before exit]
-    W1 --> WL[Watchlist dashboard<br/>at-risk users, CSM tasks]
-    W2 --> SV[Saved: returns to active]
-    W2 --> CX[Cancelled: offer declined]
-    CX --> WB[Win-back<br/>up to 3 campaigns]
+    A -.-> W1[1. Churn risk<br/>scores daily]
+    B -.-> W4[4. Trial to paid<br/>day 3, day 7, 2 days before end]
+    C -.-> W3[3. Payment recovery<br/>on payment failure]
+    C -.-> W5[5. Upsell<br/>near plan limits]
+    C -.-> W6[6. Refund triage<br/>on refund or dispute]
+    D -.-> W2[2. Retention<br/>offer before exit]
+    W1 --> WL[Watchlist and CSM tasks]
+    W4 --> SL[Sales lead or conversion offer]
+    W2 --> SV[Saved: back to active]
+    W2 --> CX[Cancelled]
+    CX --> WB[Win-back campaigns, up to 3]
     WB --> RE[Reactivated: welcome back]
-    WB --> UN[Unable to convert<br/>suppress outreach]
-    classDef built fill:#d1fae5,stroke:#065f46,color:#064e3b;
-    class W1,WL built;
+    WB --> UN[Unable to convert: suppress outreach]
 ```
 
-## How Harness Runtime is used
+More detail: [docs/customer-flow.md](docs/customer-flow.md).
 
-1. **Build.** Create a Harness Runtime environment with the **App Builder** pack and GitHub access, start a session, and paste [`harness/session-prompt.md`](harness/session-prompt.md). The agent builds the service in its sandbox, runs the tests and the simulator.
-2. **Deploy.** The agent proposes a plan (repo, visibility, app spec), waits for your approval, pushes to GitHub and creates the App Platform app with `deploy_on_push: true`. See [Deploy apps from Harness Runtime sessions](https://docs.digitalocean.com/products/app-platform/how-to/deploy-from-harness-runtime/).
-3. **Iterate.** Ask the same session for changes. It pushes to GitHub and App Platform redeploys. Add workflows 2-6 this way.
-4. **Debug.** If a deployment fails, use **Debug with agent** on the deployment page. A Harness Runtime session reads the logs and proposes a fix.
-5. **Run workflow agents in sandboxes (planned).** Today the workflows run as code inside the App Platform service. The design moves LLM-driven steps into Harness Runtime sandboxes.
+## Demo console UI
 
-> Note: workflow 1 in this repo was written locally with Claude Code, not inside a Harness Runtime session. It has not been deployed yet. The Harness Runtime path above is the intended way to deploy it, extend it and debug it.
+The same service serves a UI. No build step.
+
+- **Overview** (`/`): workflow cards with outcome counts, churn watchlist, recent decisions, and a **Load demo data** button that replays a deterministic event stream (~50 synthetic customers, 724 events).
+- **One page per workflow** (`/workflows/<slug>`): pick an event, edit the JSON payload, send it, see the decision and recommended actions, and browse that workflow's recent outcomes. Actions that need approval are badged.
+
+## Harness Runtime, App Builder and App Platform
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant HR as Harness Runtime session<br/>(sandbox + App Builder pack)
+    participant GH as GitHub repo
+    participant AP as App Platform
+    You->>HR: Ask the agent to build or change the app
+    HR->>HR: Write code, run tests in the sandbox
+    HR->>You: Propose plan (repo, visibility, app spec)
+    You->>HR: Approve in chat
+    HR->>GH: Push code
+    HR->>AP: Create or update app, deploy_on_push true
+    GH-->>AP: Every push redeploys
+    AP-->>You: Live URL (Deployed App on the session page)
+```
+
+1. **Build** in a Harness Runtime session whose environment has the **App Builder** pack and GitHub access.
+2. **Deploy:** the agent proposes a plan, waits for approval, pushes to GitHub and creates the App Platform app with autodeploy.
+3. **Iterate:** ask the same session for changes. Pushes redeploy automatically.
+4. **Debug:** on a failed deployment, use **Debug with agent**.
+
+Details and the session prompt: [docs/app-builder-and-app-platform.md](docs/app-builder-and-app-platform.md), [harness/session-prompt.md](harness/session-prompt.md).
+
+**Status:** the code is complete and tested locally. It has **not been deployed yet**. The first version of this code was written with Claude Code on a laptop; the App Builder deployment is the next step.
 
 ## Quickstart (local, no credentials)
 
@@ -82,38 +116,53 @@ pip install -r requirements.txt
 uvicorn app.main:app --port 8000
 ```
 
-In a second terminal:
+Open http://localhost:8000 and click **Load demo data**. Or from a second terminal:
 
 ```bash
-python scripts/simulate_events.py        # 30 days of events for 20 users
-open http://localhost:8000               # watchlist dashboard
+python scripts/simulate_events.py     # posts the same stream, prints a per-workflow summary
+pytest                                # 47 tests
 ```
-
-Run the tests with `pytest`.
 
 ## API
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /events` | Event envelope `{event_id, event_type, user_id, timestamp, payload}`. Idempotent on `event_id`. |
-| `GET /watchlist` | At-risk users with score and top drivers |
-| `GET /` | HTML dashboard |
+| `POST /events` | Event `{event_id, event_type, user_id, timestamp, payload}`. Idempotent on `event_id`. |
+| `GET /outcomes?workflow=&user_id=&limit=` | Decisions with recommended actions |
+| `GET /watchlist` | At-risk users (workflow 1) |
+| `GET /api/summary` | Outcome counts per workflow and decision |
+| `GET /api/workflows` | Workflow catalog with sample payloads |
+| `POST /demo/seed` | Load the demo stream (idempotent) |
+| `GET /`, `GET /workflows/{slug}` | UI |
 | `GET /health` | Health check |
 
-Scoring details: [docs/workflow-churn-risk.md](docs/workflow-churn-risk.md).
+## Safety model
+- **Recommendation only:** actions describe what should happen; nothing calls a billing system.
+- **Money is gated:** discounts, retries, upgrade offers and refunds are built with `money_action`: amount capped, `requires_approval: true`, `executed: false`. A test asserts this for every outcome produced by the demo stream.
+- **Idempotent:** replayed events return the stored result.
+- **Demo-grade:** no authentication on the endpoints (including `/demo/seed`). Put it behind auth before using real data.
+
+## Repository layout
+
+```
+app/            FastAPI service: main, router, store, catalog, demo data, templates
+app/workflows/  churn_risk, retention, dunning, trial_conversion, upsell, refund_triage, common
+docs/           architecture, customer flow, one page per workflow
+harness/        Harness Runtime session prompt
+scripts/        simulate_events.py
+tests/          47 tests
+.do/app.yaml    App Platform spec (autodeploy on push)
+```
 
 ## Deploy to App Platform
 
-Either use the Harness Runtime path above, or deploy a fork directly:
+Use the Harness Runtime path above, or deploy directly: update `github.repo` in `.do/app.yaml`, then **Create App** in the Control Panel or `doctl apps create --spec .do/app.yaml`.
 
-1. Update `github.repo` in `.do/app.yaml`.
-2. In the Control Panel choose **Create App** and pick your fork, or run `doctl apps create --spec .do/app.yaml`.
-
-SQLite lives on the instance's ephemeral disk, so state resets on each deploy. Use a Managed Database beyond a demo.
+SQLite lives on the instance's ephemeral disk, so state resets on each deploy. That is fine for the demo; use a Managed Database for anything real.
 
 ## Optional LLM rationales
 
-Copy `.env.example` to `.env`, set `INFERENCE_API_KEY` and `LLM_MODE=live`. Scores and decisions stay rule-based. Only the rationale text changes.
+Copy `.env.example` to `.env`, set `INFERENCE_API_KEY` and `LLM_MODE=live`. Scores and decisions stay rule-based; only the churn-risk rationale text changes.
 
 ## License
 
