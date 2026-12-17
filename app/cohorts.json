@@ -1,0 +1,16 @@
+{
+  "description": "Seed historical churn patterns by plan. Replace with your own cohort data.",
+  "plans": {
+    "starter": {"prior_churn_3m": 0.35, "target_key_actions_per_day": 2},
+    "pro":     {"prior_churn_3m": 0.20, "target_key_actions_per_day": 5},
+    "team":    {"prior_churn_3m": 0.12, "target_key_actions_per_day": 10}
+  },
+  "weights": {
+    "prior": 0.5,
+    "inactivity": 0.35,
+    "declining_usage": 0.25,
+    "low_adoption": 0.20,
+    "seat_drop": 0.10
+  },
+  "thresholds": {"add_to_watchlist": 0.6, "remove_from_watchlist": 0.4}
+}
