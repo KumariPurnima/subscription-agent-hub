@@ -72,7 +72,7 @@ flowchart TD
 4. **Debug.** If a deployment fails, use **Debug with agent** on the deployment page. A Harness Runtime session reads the logs and proposes a fix.
 5. **Run workflow agents in sandboxes (planned).** Today the workflows run as code inside the App Platform service. The design moves LLM-driven steps into Harness Runtime sandboxes.
 
-> Note: the code in this repo was first written locally with Claude Code, then cleaned up for Harness Runtime. To reproduce the Harness Runtime path end to end, use the session prompt above.
+> Note: workflow 1 in this repo was written locally with Claude Code, not inside a Harness Runtime session. It has not been deployed yet. The Harness Runtime path above is the intended way to deploy it, extend it and debug it.
 
 ## Quickstart (local, no credentials)
 
