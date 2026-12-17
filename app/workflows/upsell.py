@@ -27,7 +27,6 @@ def run(store: Store, event: Event) -> WorkflowResult:
     period = max(elapsed, float(p.get("days_in_period", 30)))
     rate = used / elapsed
     projected = rate * period
-    days_to_limit = None if used >= limit or rate <= 0 else round((limit - used) / rate, 1)
     overage_cost = round(max(0.0, projected - limit) * cfg["overage_rate"], 2)
     score = round(min(1.0, projected / limit), 3)
     facts = (f"{plan}: used {used:,.0f} of {limit:,.0f} ({elapsed:.0f} of {period:.0f} days), "

@@ -1,12 +1,12 @@
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
 from .catalog import BY_SLUG, NAME_BY_KEY, WORKFLOWS
 from .demo import build_events
-from .router import dispatch
+from .router import InvalidEvent, dispatch
 from .schemas import Event, WorkflowResult
 from .store import Store
 
@@ -22,6 +22,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return templates.TemplateResponse(
             request, name, {"workflows": WORKFLOWS, "names": NAME_BY_KEY, **ctx}
         )
+
+    @app.exception_handler(InvalidEvent)
+    def invalid_event(_: Request, exc: InvalidEvent):
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
 
     # --- API ---
     @app.get("/health")

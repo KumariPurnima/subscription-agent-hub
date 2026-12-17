@@ -3,7 +3,7 @@
 Actions that would move money go through `money_action`, which caps the amount and always sets
 `requires_approval: true` and `executed: false`.
 """
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from ..schemas import Event, WorkflowResult
@@ -11,7 +11,11 @@ from ..store import Store
 
 
 def parse_ts(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
+    """Parse ISO 8601 (with Z or an offset) into a naive UTC datetime."""
+    dt = datetime.fromisoformat(value)
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(UTC).replace(tzinfo=None)
+    return dt
 
 
 def money_action(action_type: str, amount: float, cap: float, unit: str = "usd", **details: Any) -> dict:

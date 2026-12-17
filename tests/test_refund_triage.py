@@ -18,7 +18,7 @@ def test_larger_refund_goes_to_a_person(store):
     r = refund(store, "u", 120)
     assert r.decision == "route_to_human"
     assert any(a["type"] == "route_to_human" for a in r.actions)
-    assert [a for a in r.actions if a["type"] == "refund"][0]["auto_approve_eligible"] is False
+    assert next(a for a in r.actions if a["type"] == "refund")["auto_approve_eligible"] is False
 
 
 def test_repeat_refunders_are_not_auto_approved(store):

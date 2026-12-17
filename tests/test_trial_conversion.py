@@ -40,7 +40,7 @@ def test_mid_activation_gets_capped_discount(store):
     start(store, "u")
     r = cp(store, "u", "pre_end", ONE, 35)
     assert r.decision == "conversion_offer_with_discount"
-    disc = [a for a in r.actions if a["type"] == "discount_offer"][0]
+    disc = next(a for a in r.actions if a["type"] == "discount_offer")
     assert disc["amount"] <= 10 and disc["requires_approval"] is True
 
 
@@ -53,4 +53,4 @@ def test_low_activation_gets_one_extension_then_last_call(store):
 def test_plan_fit_follows_usage(store):
     start(store, "u")
     r = cp(store, "u", "pre_end", TWO, 120)
-    assert [a for a in r.actions if a["type"] == "conversion_offer"][0]["plan"] == "team"
+    assert next(a for a in r.actions if a["type"] == "conversion_offer")["plan"] == "team"

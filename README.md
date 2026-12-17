@@ -78,7 +78,7 @@ More detail: [docs/customer-flow.md](docs/customer-flow.md).
 
 The same service serves a UI. No build step.
 
-- **Overview** (`/`): workflow cards with outcome counts, churn watchlist, recent decisions, and a **Load demo data** button that replays a deterministic event stream (~50 synthetic customers, 724 events).
+- **Overview** (`/`): workflow cards with outcome counts, churn watchlist, recent decisions, and a **Load demo data** button that replays a deterministic event stream (44 synthetic customers, 724 events).
 - **One page per workflow** (`/workflows/<slug>`): pick an event, edit the JSON payload, send it, see the decision and recommended actions, and browse that workflow's recent outcomes. Actions that need approval are badged.
 
 ## Harness Runtime, App Builder and App Platform

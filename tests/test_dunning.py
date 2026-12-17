@@ -40,7 +40,7 @@ def test_fourth_failure_recommends_suspension(store):
         fail(store, "u")
     r = fail(store, "u")
     assert r.decision == "suspension_recommended"
-    assert [a for a in r.actions if a["type"] == "suspend_after_grace"][0]["requires_approval"] is True
+    assert next(a for a in r.actions if a["type"] == "suspend_after_grace")["requires_approval"] is True
 
 
 def test_success_clears_state(store):

@@ -44,5 +44,5 @@ def rationale(user_id: str, score: float, drivers: list[dict]) -> str:
         )
         resp.raise_for_status()
         return resp.json()["choices"][0]["message"]["content"].strip()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any LLM/network failure falls back to the deterministic rationale
         return base

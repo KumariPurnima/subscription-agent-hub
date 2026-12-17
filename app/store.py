@@ -30,20 +30,42 @@ class Store:
         self.path = path or os.getenv("DB_PATH", "data/app.db")
         if self.path != ":memory:":
             os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._depth = 0
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA)
 
     @contextmanager
     def tx(self):
+        """Commit on exit unless nested inside `atomic()`, which owns the commit."""
         with self._lock:
             try:
                 yield self._conn
-                self._conn.commit()
+                if self._depth == 0:
+                    self._conn.commit()
+            except Exception:
+                if self._depth == 0:
+                    self._conn.rollback()
+                raise
+
+    @contextmanager
+    def atomic(self):
+        """Run several store calls as one transaction, serialized across threads.
+
+        Everything is rolled back if the block raises.
+        """
+        with self._lock:
+            self._depth += 1
+            try:
+                yield self._conn
             except Exception:
                 self._conn.rollback()
                 raise
+            finally:
+                self._depth -= 1
+            if self._depth == 0:
+                self._conn.commit()
 
     # events (idempotency)
     def get_event_result(self, event_id: str):

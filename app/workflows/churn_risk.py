@@ -11,12 +11,9 @@ from pathlib import Path
 from .. import llm
 from ..schemas import Event, WorkflowResult
 from ..store import Store
+from .common import parse_ts
 
 COHORTS = json.loads((Path(__file__).resolve().parent.parent / "cohorts.json").read_text())
-
-
-def _ts(s: str) -> datetime:
-    return datetime.fromisoformat(s.replace("Z", "+00:00")).replace(tzinfo=None)
 
 
 def _clamp(x: float) -> float:
@@ -40,7 +37,7 @@ def compute_features(account: dict, rows: list[dict], as_of: datetime) -> dict:
     active_days = [
         datetime.fromisoformat(r["day"]).date() for r in rows if r["key_actions"] > 0 or r["logins"] > 0
     ]
-    created = _ts(account["created_at"]).date()
+    created = parse_ts(account["created_at"]).date()
     last_active = max(active_days) if active_days else created
     days_idle = max(0, (today - last_active).days)
     age_days = max(0, (today - created).days)
@@ -90,7 +87,7 @@ def run(store: Store, event: Event) -> WorkflowResult:
             store.upsert_account(event.user_id, payload.get("plan", "starter"), int(payload.get("seats", 1)), event.timestamp)
         store.upsert_usage(
             event.user_id,
-            _ts(event.timestamp).date().isoformat(),
+            parse_ts(event.timestamp).date().isoformat(),
             int(payload.get("logins", 0)),
             int(payload.get("key_actions", 0)),
             int(payload.get("seats", 0)),
@@ -98,7 +95,7 @@ def run(store: Store, event: Event) -> WorkflowResult:
         )
 
     account = store.get_account(event.user_id)
-    features = compute_features(account, store.usage_rows(event.user_id), _ts(event.timestamp))
+    features = compute_features(account, store.usage_rows(event.user_id), parse_ts(event.timestamp))
     score, drivers = score_features(features)
     text = llm.rationale(event.user_id, score, drivers)
 

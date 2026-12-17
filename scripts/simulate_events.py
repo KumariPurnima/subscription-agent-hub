@@ -9,8 +9,8 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app.catalog import NAME_BY_KEY  # noqa: E402
-from app.demo import build_events  # noqa: E402
+from app.catalog import NAME_BY_KEY
+from app.demo import build_events
 
 
 def main():
