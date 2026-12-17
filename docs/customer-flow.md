@@ -5,12 +5,12 @@ Which workflow fires at each stage of a subscription.
 ```mermaid
 flowchart TD
     A[Sign-up] --> B[Trial] --> C[Active paid] --> D[Cancelling]
-    A -.-> W1[1. Churn risk<br/>scores daily]
-    B -.-> W4[4. Trial to paid<br/>day 3, day 7, 2 days before end]
-    C -.-> W3[3. Payment recovery<br/>on payment failure]
-    C -.-> W5[5. Upsell<br/>near plan limits]
-    C -.-> W6[6. Refund triage<br/>on refund or dispute]
-    D -.-> W2[2. Retention<br/>offer before exit]
+    A -.-> W1[W1: Churn risk<br/>scores daily]
+    B -.-> W4[W4: Trial to paid<br/>day 3, day 7, 2 days before end]
+    C -.-> W3[W3: Payment recovery<br/>on payment failure]
+    C -.-> W5[W5: Upsell<br/>near plan limits]
+    C -.-> W6[W6: Refund triage<br/>on refund or dispute]
+    D -.-> W2[W2: Retention<br/>offer before exit]
     W1 --> WL[Watchlist and CSM tasks]
     W4 --> SL[Sales lead or conversion offer]
     W2 --> SV[Saved: back to active]
